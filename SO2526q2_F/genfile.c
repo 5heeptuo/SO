@@ -1,56 +1,32 @@
-#include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <stdlib.h>
 #include <string.h>
-#include <signal.h>
-#include <sys/wait.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/wait.h>
+#include <signal.h>
 #include <sys/stat.h>
 
 int main(int argc, char *argv[])
 {
 
-    int fd[2], pid, status, num, fifo, file, ret;
-    char c;
-    char buffer[128];
+    int p[2];
+    int pid, ret, num, fd, file;
 
-    if (argc != 2)
-    {
-
-        char msg[] = "Usage: ./catbuf <N> 4 <= N <= 8\n";
-
-        write(1, msg, strlen(msg));
-        exit(1);
-    }
-
-    // umask(0);
-
-    if (pipe(fd) < 0)
-    {
+    if(pipe(p) < 0){
 
         perror("pipe");
         exit(1);
     }
 
-    if (mkfifo("ff", O_RDONLY | O_WRONLY))
+    if (mkfifo("ff", 0660) < 0)
     {
-
         if (errno != EEXIST)
         {
-
             perror("mkfifo");
             exit(1);
         }
-    }
-
-    struct stat st;
-
-    if (stat("ff", &st) < 0 || !S_ISFIFO(st.st_mode))
-    {
-
-        write(1, "Invalid FIFO\n", strlen("Invalid FIFO\n"));
-        exit(1);
     }
 
     pid = fork();
@@ -66,29 +42,34 @@ int main(int argc, char *argv[])
     if (pid == 0)
     {
 
-        close(fd[0]);
+        close(p[0]);
 
-        signal(SIGPIPE, SIG_IGN);
+        if (signal(SIGPIPE, SIG_IGN) < 0)
+        {
+
+            perror("signal");
+            exit(1);
+        }
 
         while (1)
         {
 
             num = rand() % 26 + 97;
 
-            if (write(fd[1], &num, sizeof(int)) < 0)
+            if (write(p[1], &num, sizeof(int)) < 0)
             {
-
                 if (errno == EPIPE)
                 {
 
-                    close(fd[1]);
+                    close(p[1]);
 
                     exit(11);
                 }
-
                 perror("write");
                 exit(1);
             }
+
+
         }
     }
 
@@ -105,43 +86,27 @@ int main(int argc, char *argv[])
     if (pid == 0)
     {
 
-        close(fd[1]);
-
-        signal(SIGALRM, SIG_DFL);
+        close(p[1]);
 
         alarm(1);
 
-        if (dup2(fd[0], 0) < 0)
+        if ((fd = open("ff", O_WRONLY)) < 0)
         {
 
-            perror("dup2");
+            perror("open");
             exit(1);
         }
 
-        close(fd[0]);
 
-        fifo = open("ff", O_WRONLY);
+        dup2(p[0],0);
+        dup2(fd, 1);
 
-        if (fifo < 0)
-        {
-
-            perror("open fifo");
-            exit(1);
-        }
-
-        if (dup2(fifo, 1) < 0)
-        {
-
-            perror("dup2 fifo");
-            exit(1);
-        }
-
-        close(fifo);
+        close(fd);
+        close(p[0]);
 
         execlp("./catbuf", "catbuf", "5", (char *)NULL);
 
-        perror("execlp");
-
+        perror("EXECLP");
         exit(1);
     }
 
@@ -157,99 +122,64 @@ int main(int argc, char *argv[])
     if (pid == 0)
     {
 
-        close(fd[0]);
-        close(fd[1]);
+        close(p[0]);
+        close(p[1]);
 
-        fifo = open("ff", O_RDONLY);
+        fd = open("ff", O_RDONLY);
 
-        if (fifo < 0)
-        {
-
-            perror("open fifo");
-            exit(1);
-        }
+        char a;
 
         file = open(argv[1], O_WRONLY | O_CREAT | O_TRUNC, 0600);
 
-        if (file < 0)
+        if (file == -1)
         {
-
-            perror("open file");
+            perror("open");
             exit(1);
         }
 
-        while ((ret = read(fifo, &num, sizeof(int))) > 0)
+        while ((ret = read(fd, &num, sizeof(int))) > 0)
         {
 
-            if (ret != sizeof(int))
-            {
+            a = (char)num;
 
-                write(1, "Error integer\n", strlen("Error integer\n"));
-                exit(1);
-            }
-
-            c = (char)num;
-
-            if (write(file, &c, sizeof(char)) != sizeof(char))
-            {
-
-                perror("write");
-
-                exit(1);
-            }
+            write(file, &a, sizeof(char));
         }
 
-        if (ret < 0)
-        {
-
-            perror("read");
-            exit(1);
-        }
-
-        close(fifo);
         close(file);
-
+        close(fd);
         exit(33);
     }
 
-    close(fd[0]);
-    close(fd[1]);
+    close(p[0]);
+    close(p[1]);
 
+    int w, wstatus;
     for (int i = 0; i < 3; i++)
     {
-
-        pid = waitpid(-1, &status, 0);
-
-        if (pid < 0)
+        w = waitpid(-1, &wstatus, 0);
+        if (w == -1)
         {
-
             perror("waitpid");
-            exit(1);
+            exit(EXIT_FAILURE);
         }
 
-        if (WIFEXITED(status))
+        if (WIFEXITED(wstatus))
         {
-
-            // WEXITSTATUS(status)：获取退出码
-            // 例如第一个子进程返回11
-            // 第三个子进程返回33
-            sprintf(buffer, "proceso %d acabado con exito con codigo %d\n", pid, WEXITSTATUS(status));
-
-            // 将信息输出到屏幕
-            write(1, buffer, strlen(buffer));
+            printf("Proceso %d ha terminado por exit con código %d\n", w, WEXITSTATUS(wstatus));
         }
-
-        else if (WIFSIGNALED(status))
+        else if (WIFSIGNALED(wstatus))
         {
-
-            // WTERMSIG(status)：获取导致进程结束的信号编号
-            // 例如第二个子进程因为SIGALRM(14)结束
-            sprintf(buffer, "proceso %d acabado por signal %d\n", pid, WTERMSIG(status));
-
-            // 将信息输出到屏幕
-            write(1, buffer, strlen(buffer));
+            printf("Proceso %d ha terminado por signal %d\n", w, WTERMSIG(wstatus));
+        }
+        else if (WIFSTOPPED(wstatus))
+        {
+            printf("stopped by signal %d\n", WSTOPSIG(wstatus));
+        }
+        else if (WIFCONTINUED(wstatus))
+        {
+            printf("continued\n");
         }
     }
 
-    return 0;
+    exit(EXIT_SUCCESS);
 }

@@ -1,0 +1,9 @@
+*.o
+catbuf
+genfile
+generar
+entrada
+salida
+ff
+.DS_Store
+*:Zone.Identifier
