@@ -1,4 +1,5 @@
-all: ex1 ex2 ex3 ex4 ex5
+PROGRAMS = ex1 ex2 ex3 ex4 ex5
+all: $(PROGRAMS)
 
 ex1: ex1.c
 	gcc -Wall -o ex1 ex1.c
@@ -12,5 +13,5 @@ ex5: ex5.c
 	gcc -Wall -o ex5 ex5.c
 
 clean:
-	rm -f $(all)
+	rm -f $(PROGRAMS)
 
