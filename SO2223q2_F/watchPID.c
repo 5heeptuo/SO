@@ -3,6 +3,8 @@
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 void ee(char *msg, int n)
 {
@@ -19,20 +21,89 @@ void Usage()
     exit(1);
 }
 
-int main(int argc, char *argv[]){
+void handler(int sig)
+{
+}
 
-    if(argc != 4 ) Usage();
+int main(int argc, char *argv[])
+{
 
-    int n, m, pid;
+    if (argc != 3 && argc != 4)
+        Usage();
 
-    n = atoi(argv[1]);
+    int interval, count, w, cpid;
+    char buf[256];
+    char buf2[256];
 
-    m = atoi(argv[2]);
+    interval = atoi(argv[1]);
 
-    pid = atoi(argv[3]);
+    count = atoi(argv[2]);
 
-    
+    if (interval < 1 || interval > 5)
+        Usage();
+    if (count < 1 || count > 10)
+        Usage();
 
+    if (argc == 4)
+    {
 
+        sprintf(buf2, "%s", argv[3]);
+    }
 
+    else
+    {
+
+        sprintf(buf2, "%d", getpid());
+    }
+
+    sigset_t mask;
+    sigfillset(&mask);
+    if (sigprocmask(SIG_BLOCK, &mask, NULL) < 0)
+        ee("sigprocmask", 1);
+    struct sigaction sa;
+
+    sa.sa_handler = handler;
+    sa.sa_flags = 0;
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, NULL) < 0)
+        ee("sigaction", 1);
+
+    for (int i = 0; i < count; i++)
+    {
+
+        cpid = fork();
+
+        if (cpid < 0)
+            ee("fork", 1);
+
+        if (cpid == 0)
+        {
+
+            if (i != 0)
+            {
+                sigemptyset(&mask);
+                sigfillset(&mask);
+                sigdelset(&mask, SIGALRM);
+
+                alarm(interval * i);
+
+                sigsuspend(&mask);
+            }
+
+            sprintf(buf, "INDEX: %d, PID: %d\n", i, getpid());
+            write(1, buf, strlen(buf));
+
+            execlp("top", "top", "-b", "-n", "1", "-p", buf2, (char *)NULL);
+
+            ee("top", 1);
+        }
+    }
+
+    while ((w = waitpid(-1, NULL, 0)) > 0)
+    {
+    }
+
+    if (w < 0 && errno != ECHILD)
+        ee("waitpid", 1);
 }
