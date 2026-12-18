@@ -31,9 +31,11 @@ int main(int argc, char *argv[])
     if (argc != 3 && argc != 4)
         Usage();
 
-    int interval, count, w, cpid;
+    int interval, count, w, cpid, *pids;
     char buf[256];
     char buf2[256];
+
+    pids = malloc(2*sizeof(pid_t));
 
     interval = atoi(argv[1]);
 
@@ -79,6 +81,8 @@ int main(int argc, char *argv[])
 
         cpid = fork();
 
+        pids[i] = cpid;
+
         if (cpid < 0)
             ee("fork", 1);
 
@@ -106,14 +110,28 @@ int main(int argc, char *argv[])
 
         else{
 
-            if(i % 2)
+            if(i % 2 == 0){
+
+                if(kill(pids[i], SIGUSR2) < 0) ee("kill", 1);
+
+            }
+
+            else{
+
+                if(kill(pids[i], SIGUSR1) < 0) ee("kill", 1); 
+            }
         }
+
+
     }
 
-    while ((w = waitpid(-1, NULL, 0)) > 0)
+    while ((w = waitpid(-1, NULL, 0)) >= 0 ||(w == -1 && errno == EINTR))
     {
+        
     }
 
     if (w < 0 && errno != ECHILD)
         ee("waitpid", 1);
+
+        free(pids);
 }
