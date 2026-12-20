@@ -4,12 +4,13 @@
     // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
+
         {
-            "name": "(gdb) 启动",
+            "name": "(gdb) P2",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/SO2526q2_F/genfile",
-            "args": ["salida"],
+            "program": "${workspaceFolder}/SO2223q1_F/p2",
+            "args": ["5", "c", "10", "i", "20", "c"],
             "stopAtEntry": false,
             "cwd": "${fileDirname}",
             "environment": [],
